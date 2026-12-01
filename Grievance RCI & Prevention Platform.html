@@ -1,0 +1,2122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel RCI — Dual User Helpdesk & Admin Root-Cause Intelligence Platform</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#172033',
+              925: '#0c1220',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbar and subtle transitions */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.55); }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(1.4); opacity: 0; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+    .live-pulse::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: #10b981;
+      animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Toast Notification Banner -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ======================================================================= -->
+  <!-- UNIVERSAL TOP PORTAL SWITCHER BAR (USER WEBSITE vs ADMIN WEBSITE)       -->
+  <!-- ======================================================================= -->
+  <div class="sticky top-0 z-40 bg-slate-950 text-white border-b border-slate-800 px-3 sm:px-6 py-2.5 shadow-lg">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Platform Identity & Live Sync Status -->
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2">
+          <span class="relative flex h-2.5 w-2.5 live-pulse">
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+          </span>
+          <span class="text-xs font-extrabold tracking-wide uppercase text-slate-200">Sentinel <span class="text-indigo-400">Dual-Sync</span></span>
+        </div>
+        <span class="hidden md:inline-block text-[11px] text-slate-400 font-mono border-l border-slate-800 pl-3">
+          Real-Time User ↔ Admin State Bridge Active
+        </span>
+      </div>
+
+      <!-- Center Portal Switcher Pill -->
+      <div class="flex items-center bg-slate-900 p-1 rounded-full border border-slate-700/80 shadow-inner">
+        <button id="switchUserPortalBtn" onclick="switchPortal('user')" class="relative flex items-center gap-2 px-3.5 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-all bg-emerald-600 text-white shadow-md shadow-emerald-600/30">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+          <span>User Website</span>
+          <span id="userSyncBadge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold animate-bounce">NEW</span>
+        </button>
+
+        <button id="switchAdminPortalBtn" onclick="switchPortal('admin')" class="relative flex items-center gap-2 px-3.5 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-all text-slate-300 hover:text-white">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          <span>Admin Website</span>
+          <span id="adminSyncBadge" class="hidden ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-extrabold animate-bounce">0</span>
+        </button>
+      </div>
+
+      <!-- Right Theme Toggle & Quick Demo Context -->
+      <div class="flex items-center gap-2.5">
+        <span id="activePortalTag" class="hidden sm:inline-block text-[11px] font-mono px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">
+          Viewing: Customer Self-Service
+        </span>
+        <button onclick="toggleTheme()" title="Toggle Light / Dark Theme" class="p-1.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- PORTAL A: USER WEBSITE (CUSTOMER SUPPORT & AI HELPDESK)                 -->
+  <!-- ======================================================================= -->
+  <div id="portal-user" class="min-h-[calc(100vh-52px)] bg-gradient-to-b from-slate-50 via-white to-slate-100/80 dark:from-slate-950 dark:via-slate-925 dark:to-slate-950">
+
+    <!-- Consumer Navigation Bar -->
+    <div class="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center font-extrabold shadow-md shadow-emerald-500/20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          </div>
+          <div>
+            <div class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">NovaPay Care <span class="text-emerald-600 dark:text-emerald-400">Helpdesk</span></div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">Instant AI Problem Solver & Live Resolution Tracker</div>
+          </div>
+        </div>
+
+        <!-- Logged-in Customer Profile Pill -->
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">AS</div>
+            <div class="text-xs">
+              <div class="font-bold text-slate-900 dark:text-white">Aarav Sharma</div>
+              <div class="font-mono text-[10px] text-slate-500 dark:text-slate-400">ID: USR-884920 • Plus Member</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- User Website Main Container -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+      <!-- Proactive Admin-Triggered Outage & Auto-Fix Alert Banners -->
+      <div id="userProactiveAlertsContainer" class="space-y-3">
+        <!-- Populated dynamically when Admin triggers Proactive Blast or Verified Fix -->
+      </div>
+
+      <!-- Main 2-Column Consumer Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Left 7 Cols: Conversational AI Problem Solver ("Tell Your Problem") -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/40 dark:shadow-none overflow-hidden flex flex-col">
+          <!-- Friendly Consumer Hero Header -->
+          <div class="p-5 sm:p-6 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-semibold backdrop-blur-sm mb-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>
+              <span>AI Instant Resolution Assistant • No Forms, No Waiting</span>
+            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Apni Problem Batayein / Tell Your Problem</h1>
+            <p class="text-xs sm:text-sm text-emerald-50/90 mt-1">
+              Type or speak in English or Hinglish. Our AI checks live system status, detects if you've already contacted us earlier, and fixes issues automatically.
+            </p>
+          </div>
+
+          <!-- User Chat Transcript -->
+          <div id="userChatHistory" class="p-5 space-y-4 max-h-[380px] overflow-y-auto bg-slate-50/60 dark:bg-slate-950/40">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 shadow">AI</div>
+              <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-none p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed shadow-sm">
+                Hi Aarav! 👋 How can I help you today? Tell me what went wrong (e.g., stuck refund, UPI AutoPay debit, missing OTP, or invoice issue) and I'll check our live systems right away.
+              </div>
+            </div>
+          </div>
+
+          <!-- Latest AI Self-Serve Resolution Card (Appears after submission) -->
+          <div id="userAiResolutionBox" class="hidden px-5 py-4 bg-emerald-50/80 dark:bg-emerald-950/30 border-t border-emerald-200 dark:border-emerald-800/60">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Quick Issue Chips for Effortless One-Tap Testing -->
+          <div class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-850/60">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">Quick-select a common issue:</div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="submitQuickUserIssue('My UPI AutoPay failed twice on HDFC and ₹2,499 got debited without renewing my plan!')" class="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-300 transition shadow-sm">
+                💳 UPI AutoPay double charged
+              </button>
+              <button onclick="submitQuickUserIssue('Mera ₹4,850 refund pichle 6 din se pending hai, maine pehle bhi call kiya tha!')" class="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-300 transition shadow-sm">
+                💸 Refund stuck for 6 days
+              </button>
+              <button onclick="submitQuickUserIssue('OTP is not coming on my Airtel number since morning when trying to log in.')" class="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-300 transition shadow-sm">
+                📲 OTP not arriving (Airtel)
+              </button>
+              <button onclick="submitQuickUserIssue('App crashes every time I try to download my monthly GST PDF invoice on Android 15.')" class="text-xs px-3 py-1.5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-300 transition shadow-sm">
+                📄 App crashes downloading GST PDF
+              </button>
+            </div>
+          </div>
+
+          <!-- Composer Bar with Order Context & Voice Mic -->
+          <div class="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-slate-500 dark:text-slate-400 font-medium">Order / Ref ID (Optional):</span>
+              <input id="userOrderRefInput" type="text" value="ORD-99281" class="w-32 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 font-mono text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <span class="text-[11px] text-slate-400 ml-auto">Synced live with Admin RCI</span>
+            </div>
+
+            <div class="flex items-end gap-2.5">
+              <button id="userVoiceBtn" onclick="toggleVoiceInput()" title="Speak your problem" class="p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-emerald-600 hover:border-emerald-500 transition shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+              </button>
+              <textarea id="userProblemInput" rows="2" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); handleUserProblemSubmit();}" class="flex-1 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none" placeholder="Describe your problem here (e.g., 'Mera refund abhi tak nahi aaya...')"></textarea>
+              <button id="userSubmitBtn" onclick="handleUserProblemSubmit()" class="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition shrink-0">
+                <span>Solve Now</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right 5 Cols: My Grievances & Live Resolution Tracker -->
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Live Service Status Card -->
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Live Service Health</h2>
+              <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-semibold">Auto-Monitoring Active</span>
+            </div>
+            <div id="userServiceHealthList" class="space-y-2 text-xs">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- My Grievances & Progress Tracker -->
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">My Grievances & Live Tracker</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Real-time engineering & refund progress</p>
+              </div>
+              <span id="userTicketCountBadge" class="font-mono text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">2 Tickets</span>
+            </div>
+
+            <div id="userTicketsList" class="space-y-4">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- PORTAL B: ADMIN WEBSITE (SENTINEL RCI — OPS & ROOT-CAUSE COMMAND)       -->
+  <!-- ======================================================================= -->
+  <div id="portal-admin" class="hidden">
+
+    <!-- Proactive Blast Remediation Modal -->
+    <div id="blastModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden transform transition-all">
+        <div class="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-indigo-600/5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Proactive Blast Remediation</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Push proactive fix & alert directly to affected User Website accounts</p>
+            </div>
+          </div>
+          <button onclick="closeBlastModal()" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="p-6 space-y-5">
+          <!-- Telemetry Match Banner -->
+          <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3">
+            <svg class="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <div>
+              <div class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                <span id="modalSilentCount" class="font-mono font-bold text-base">842</span> Silent Affected Users Identified via Telemetry
+              </div>
+              <p id="modalClusterDesc" class="text-xs text-amber-800/90 dark:text-amber-300/80 mt-1">
+                Matched via upstream log signature before opening a support ticket. Estimated inbound deflection: ~74%.
+              </p>
+            </div>
+          </div>
+
+          <!-- Channel Selection -->
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Remediation Channels (Live User Website Sync Included)</label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-indigo-500/40 bg-indigo-50/50 dark:bg-indigo-950/30 cursor-pointer text-sm font-medium">
+                <input type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                <span>User Portal Banner</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-indigo-500/40 bg-indigo-50/50 dark:bg-indigo-950/30 cursor-pointer text-sm font-medium">
+                <input type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                <span>SMS / WhatsApp</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer text-sm font-medium">
+                <input type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+                <span>Automated Email</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Payload Preview -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Dynamic User Message & Auto-Remediation Payload</label>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">Auto-Credit / Retry Attached</span>
+            </div>
+            <textarea id="modalMessageText" rows="3" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3 text-xs leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+        </div>
+
+        <div class="px-6 py-4 bg-slate-50 dark:bg-slate-850 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Est. Cost Saved: <strong id="modalCostSaved" class="text-emerald-600 dark:text-emerald-400 font-mono">₹3,11,540</strong></span>
+          <div class="flex items-center gap-2.5">
+            <button onclick="closeBlastModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancel</button>
+            <button onclick="executeBlastRemediation()" class="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+              Dispatch Blast to User Website
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin App Shell -->
+    <div class="min-h-[calc(100vh-52px)] flex flex-col lg:flex-row">
+
+      <!-- Left Sidebar Navigation -->
+      <aside class="w-full lg:w-72 bg-slate-900 text-slate-200 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800 shrink-0">
+        <div>
+          <!-- Brand Header -->
+          <div class="p-5 border-b border-slate-800/90 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-lg shadow-indigo-500/30">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              </div>
+              <div>
+                <div class="font-bold text-white tracking-tight text-base leading-none">Sentinel <span class="text-indigo-400">Admin</span></div>
+                <div class="text-[11px] text-slate-400 mt-1 font-medium">Root-Cause & Prevention OS</div>
+              </div>
+            </div>
+            <!-- Mobile Menu Button -->
+            <button id="mobileNavBtn" onclick="toggleMobileNav()" class="lg:hidden p-2 rounded-lg bg-slate-800 text-slate-300">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+          </div>
+
+          <!-- Navigation Links -->
+          <nav id="sidebarNav" class="hidden lg:flex flex-col p-3.5 space-y-1.5">
+            <div class="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Admin Command Modules</div>
+
+            <button onclick="switchAdminTab('overview')" data-tab="overview" class="nav-btn active-nav flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all text-left bg-indigo-600 text-white shadow-md shadow-indigo-600/20">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/></svg>
+              <span class="flex-1">Executive Command</span>
+            </button>
+
+            <button onclick="switchAdminTab('explorer')" data-tab="explorer" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all text-left">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span class="flex-1">Root-Cause Explorer</span>
+              <span id="activeClusterBadge" class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/30">4</span>
+            </button>
+
+            <button onclick="switchAdminTab('intake-stream')" data-tab="intake-stream" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all text-left">
+              <svg class="w-4 h-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+              <span class="flex-1">User Intake & Guardrails</span>
+              <span id="adminIntakeStreamBadge" class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">2</span>
+            </button>
+
+            <button onclick="switchAdminTab('governance')" data-tab="governance" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all text-left">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              <span class="flex-1">Closed-Loop Governance</span>
+              <span id="pendingVerifyBadge" class="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">2</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Bottom Telemetry Health Card -->
+        <div class="hidden lg:block p-4 m-3.5 rounded-2xl bg-slate-800/60 border border-slate-700/60">
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-200 mb-2">
+            <span>User Portal Sync</span>
+            <span class="text-emerald-400 font-mono">CONNECTED</span>
+          </div>
+          <div class="w-full bg-slate-700 rounded-full h-1.5 mb-3 overflow-hidden">
+            <div class="bg-emerald-400 h-1.5 rounded-full" style="width: 100%"></div>
+          </div>
+          <div class="space-y-1.5 text-[11px] text-slate-400 font-mono">
+            <div class="flex justify-between"><span>NLP Embeddings:</span><span class="text-slate-200">Gemini 3 Flash</span></div>
+            <div class="flex justify-between"><span>Repeat Window:</span><span class="text-indigo-300">14-Day Sliding</span></div>
+            <div class="flex justify-between"><span>Blast Channel:</span><span class="text-emerald-300">Live Push</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Admin Content Area -->
+      <div class="flex-1 flex flex-col min-w-0">
+
+        <!-- Top Admin Command Header -->
+        <header class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 id="pageTitle" class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">Executive Command & Prevention Overview</h1>
+            <p id="pageSubtitle" class="text-xs text-slate-500 dark:text-slate-400">Real-time semantic clustering, upstream causal mapping & repeat-contact suppression</p>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button onclick="switchPortal('user')" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 transition">
+              <span>Test User Website</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Main Admin Workspace Container -->
+        <main class="flex-1 p-4 sm:p-8 max-w-[1600px] w-full mx-auto space-y-6">
+
+          <!-- ================================================================= -->
+          <!-- ADMIN MODULE 1: EXECUTIVE COMMAND & PREVENTION OVERVIEW           -->
+          <!-- ================================================================= -->
+          <section id="tab-overview" class="space-y-6">
+
+            <!-- Top 4 KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+              <!-- KPI 1 -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Repeat Complaint Rate</span>
+                  <span class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
+                  </span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2.5">
+                  <span id="kpiRcr" class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">8.4%</span>
+                  <span class="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">↓ 4.2% vs last mo</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">14-day repeat window across all channels</p>
+              </div>
+
+              <!-- KPI 2 -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">First Contact Resolution</span>
+                  <span class="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  </span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2.5">
+                  <span id="kpiFcr" class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">84.6%</span>
+                  <span class="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">↑ 6.8% w/ AI Helpdesk</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Verified zero-reopen within 7 days</p>
+              </div>
+
+              <!-- KPI 3 -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Proactive Deflections</span>
+                  <span class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                  </span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2.5">
+                  <span id="kpiDeflections" class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">1,420</span>
+                  <span class="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">Tickets saved / wk</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Via telemetry-triggered blast fixes</p>
+              </div>
+
+              <!-- KPI 4 -->
+              <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Time-to-Root-Cause</span>
+                  <span class="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  </span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2.5">
+                  <span class="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">1.8 hrs</span>
+                  <span class="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">-76% vs manual</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">Symptom spike to confirmed upstream log</p>
+              </div>
+            </div>
+
+            <!-- Interactive 30-Day Trend Visualization -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900 dark:text-white">Complaint Volume vs. Proactive Deflections (30-Day Telemetry)</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Hover any day to inspect inbound grievance volume, repeat-contact suppression, and automated blast interventions</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-4 text-xs font-medium">
+                  <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-indigo-500 inline-block"></span><span class="text-slate-600 dark:text-slate-300">Inbound Grievances</span></div>
+                  <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span><span class="text-slate-600 dark:text-slate-300">Proactively Deflected</span></div>
+                  <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full border-2 border-amber-500 bg-amber-500/20 inline-block"></span><span class="text-slate-600 dark:text-slate-300">Blast Remediation Event</span></div>
+                </div>
+              </div>
+
+              <div class="relative w-full overflow-x-auto">
+                <div id="trendTooltip" class="pointer-events-none hidden absolute z-20 bg-slate-900 text-white text-xs rounded-xl p-3 shadow-xl border border-slate-700 min-w-[200px]"></div>
+                <svg id="trendChartSvg" class="w-full h-64 min-w-[640px] select-none" viewBox="0 0 900 240" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
+
+            <!-- Live Semantic Clusters Feed -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+              <div class="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center gap-2.5">
+                    <h2 class="text-base font-bold text-slate-900 dark:text-white">Live Semantic Clusters Feed (Synced with User Website)</h2>
+                    <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">Gemini Vector Clustering</span>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Micro-trends auto-grouped from User Website submissions, voice transcripts, and app logs</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <select id="clusterStatusFilter" onchange="renderOverviewClusters()" class="text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="ALL">All Statuses</option>
+                    <option value="Active Fix">Active Fix</option>
+                    <option value="Blast Sent">Blast Sent</option>
+                    <option value="Monitoring">Monitoring</option>
+                    <option value="Resolved">Resolved</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <th class="py-3.5 px-6">Emerging Micro-Cluster & Upstream Trigger</th>
+                      <th class="py-3.5 px-4">Severity</th>
+                      <th class="py-3.5 px-4">Churn Risk</th>
+                      <th class="py-3.5 px-4">Tickets (24h)</th>
+                      <th class="py-3.5 px-4">Status</th>
+                      <th class="py-3.5 px-6 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overviewClustersTable" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                    <!-- Populated dynamically via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================================================================= -->
+          <!-- ADMIN MODULE 2: ROOT-CAUSE EXPLORER & CAUSAL TELEMETRY GRAPH      -->
+          <!-- ================================================================= -->
+          <section id="tab-explorer" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <!-- Left Column: Cluster Selector -->
+              <div class="lg:col-span-4 space-y-3">
+                <div class="flex items-center justify-between px-1">
+                  <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Detected Root-Cause Clusters</h2>
+                  <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400">Select to inspect</span>
+                </div>
+                <div id="explorerClusterList" class="space-y-3">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <!-- Right Column: Causal Graph, Verbatims & Blast Action -->
+              <div class="lg:col-span-8 space-y-6">
+                <div id="explorerDetailPanel" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-6">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ================================================================= -->
+          <!-- ADMIN MODULE 3: USER PORTAL INTAKE STREAM & AGENT GUARDRAILS      -->
+          <!-- ================================================================= -->
+          <section id="tab-intake-stream" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <!-- Left 5 Cols: Live User Website Submissions Stream -->
+              <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <span class="text-[10px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-bold">Live User Website Feed</span>
+                    <h2 class="text-base font-bold text-slate-900 dark:text-white mt-1.5">Incoming User Grievances</h2>
+                  </div>
+                  <button onclick="switchPortal('user')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">+ Submit on User Site</button>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Click any user ticket below to inspect its AI-extracted taxonomy, repeat-contact flag, and live CRM Agent Guardrail.</p>
+
+                <div id="adminLiveTicketFeed" class="space-y-2.5">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <!-- Right 7 Cols: Selected Ticket AI Diagnosis & Agent CRM Guardrail -->
+              <div id="adminTicketDetailPanel" class="lg:col-span-7 space-y-5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </section>
+
+          <!-- ================================================================= -->
+          <!-- ADMIN MODULE 4: CLOSED-LOOP FIX VERIFICATION & GOVERNANCE         -->
+          <!-- ================================================================= -->
+          <section id="tab-governance" class="hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">Closed-Loop Fix Verification & SLA Governance</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Verifying a fix here automatically marks linked user tickets as <strong class="text-emerald-600 dark:text-emerald-400">Verified Resolved</strong> on the User Website.</p>
+              </div>
+              <div class="flex items-center gap-3 text-xs">
+                <div class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-medium">
+                  Verification Rule: <span class="font-mono font-bold text-indigo-600 dark:text-indigo-400">Rate &lt; 0.4 tickets/hr for 6h</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="governanceCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <!-- Populated dynamically -->
+            </div>
+          </section>
+
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SHARED REAL-TIME STATE BRIDGE (USER WEBSITE ↔ ADMIN WEBSITE)
+    // =========================================================================
+    let state = {
+      activePortal: 'user', // 'user' | 'admin'
+      activeAdminTab: 'overview',
+      selectedClusterId: 'CL-101',
+      selectedAdminTicketId: 'GRV-9041',
+      deflectionsCount: 1420,
+      rcrRate: 8.4,
+      fcrRate: 84.6,
+      unreadAdminEvents: 0,
+      unreadUserEvents: 0,
+
+      // Shared Semantic Root-Cause Clusters
+      clusters: [
+        {
+          id: 'CL-101',
+          title: 'UPI AutoPay Mandate Failure — HDFC / SBI',
+          category: 'Payments & Billing',
+          severity: 94,
+          churnRisk: 'Critical (78%)',
+          churnLevel: 'high',
+          tickets24h: 418,
+          silentAffected: 842,
+          status: 'Active Fix',
+          blastSent: false,
+          owner: 'Payments Core Squad (@rahul.v)',
+          jiraId: 'PAY-4821',
+          telemetryTrigger: 'Payment Gateway API v2.4 Deployment (14:20 IST) — Webhook timeout > 5000ms on HDFC/SBI NPCI bridge',
+          affectedCohort: 'Pro/Enterprise subscribers on recurring UPI AutoPay renewal cycle',
+          blastMessage: 'We noticed a temporary bank gateway delay affecting your UPI AutoPay renewal. Your Plus membership remains active with zero late fees, and duplicate debits are queued for instant reversal.',
+          verbatims: [
+            {
+              user: 'USR-77210',
+              channel: 'Voice Transcript',
+              text: 'My HDFC UPI AutoPay failed twice even though I have balance, and now my workspace says payment overdue!',
+              symptom: 'Mandate Debit Failure',
+              rootCause: 'PG v2.4 NPCI Webhook Timeout',
+              sentiment: 'Frustrated (-0.82)',
+              isRepeat: true
+            }
+          ]
+        },
+        {
+          id: 'CL-102',
+          title: 'Delayed Refund Batch #409 (T+5 SLA Breach)',
+          category: 'Refunds & Settlements',
+          severity: 89,
+          churnRisk: 'High (69%)',
+          churnLevel: 'high',
+          tickets24h: 312,
+          silentAffected: 615,
+          status: 'Active Fix',
+          blastSent: false,
+          owner: 'Settlements & Ledger Ops (@priya.k)',
+          jiraId: 'FIN-1904',
+          telemetryTrigger: 'Cron Job `refund_settlement_batch_409` stalled due to SFTP bank file lock at 02:00 IST',
+          affectedCohort: 'Users awaiting NEFT/IMPS refund for cancelled orders between Nov 24 – Nov 26',
+          blastMessage: 'Proactive Refund Update: Your refund in Batch #409 was delayed by a banking partner lock. We have promoted your ₹4,850 payout to instant IMPS (credits within 4 hrs) + added a ₹250 goodwill credit.',
+          verbatims: [
+            {
+              user: 'USR-884920',
+              channel: 'User Helpdesk',
+              text: 'Mera ₹4,850 refund pichle 6 din se pending hai, maine pehle bhi call kiya tha!',
+              symptom: 'Refund Not Credited (>5 Days)',
+              rootCause: 'Stalled Batch #409 SFTP Lock',
+              sentiment: 'Angry (-0.91)',
+              isRepeat: true
+            }
+          ]
+        },
+        {
+          id: 'CL-103',
+          title: 'OTP Delivery Timeout on Airtel DLT Route',
+          category: 'Auth & Onboarding',
+          severity: 76,
+          churnRisk: 'Moderate (44%)',
+          churnLevel: 'med',
+          tickets24h: 245,
+          silentAffected: 1190,
+          status: 'Blast Sent',
+          blastSent: true,
+          owner: 'Identity & Comms Infra (@arjun.s)',
+          jiraId: 'AUTH-992',
+          telemetryTrigger: 'SMS Aggregator Route #2 (Airtel DLT Scrubbing Node) latency spiked to 420s',
+          affectedCohort: 'Users on Airtel India mobile series attempting 2FA login',
+          blastMessage: 'Experiencing SMS OTP delays on Airtel? We have unlocked instant WhatsApp & Email 2FA fallback for your account right now.',
+          verbatims: [
+            {
+              user: 'USR-44102',
+              channel: 'App Review',
+              text: 'Trying to sign in since morning on my Airtel number, OTP arrives after 15 mins when it already expired.',
+              symptom: '2FA SMS Latency > 10m',
+              rootCause: 'Airtel DLT Route #2 Degradation',
+              sentiment: 'Annoyed (-0.58)',
+              isRepeat: false
+            }
+          ]
+        },
+        {
+          id: 'CL-104',
+          title: 'Duplicate Invoice PDF Generation on Plan Upgrade',
+          category: 'Invoicing & Tax',
+          severity: 62,
+          churnRisk: 'Low (28%)',
+          churnLevel: 'low',
+          tickets24h: 114,
+          silentAffected: 290,
+          status: 'Monitoring',
+          blastSent: false,
+          owner: 'Billing Engine Team (@neha.m)',
+          jiraId: 'BILL-310',
+          telemetryTrigger: 'Race condition in `invoice-worker` microservice when mid-cycle proration event fires twice',
+          affectedCohort: 'GST-registered business accounts upgrading seats mid-month',
+          blastMessage: 'We detected a duplicate GST invoice generated during your recent seat upgrade. Only one charge was processed; the duplicate PDF has been voided automatically.',
+          verbatims: []
+        }
+      ],
+
+      // User Website Grievances (Synced with Admin Intake Stream & Governance)
+      userTickets: [
+        {
+          id: 'GRV-9041',
+          userId: 'USR-884920',
+          userName: 'Aarav Sharma',
+          orderRef: 'ORD-99104',
+          createdAt: '2 hours ago',
+          rawText: 'Mera ₹4,850 refund pichle 6 din se pending hai, maine pehle bhi call kiya tha!',
+          clusterId: 'CL-102',
+          jiraId: 'FIN-1904',
+          symptom: 'Refund Delayed Beyond T+5 SLA',
+          rootCause: 'Stalled Batch #409 SFTP Lock',
+          owningTeam: 'Settlements & Ledger Ops',
+          stage: 2, // 1: Reported, 2: Root-Cause Linked, 3: Engineering Fix Deployed, 4: Verified Resolved
+          isRepeat: true,
+          repeatReason: '2nd contact in 6 days — Auto-escalated to Tier-2 Priority',
+          churnScore: 89,
+          aiSummary: 'Matched to Refund Settlement Batch #409 delay. Instant IMPS release & ₹250 goodwill credit queued.',
+          guardrailAlert: 'Customer is part of 615 accounts affected by Batch #409 SFTP lock. Do NOT ask customer to wait 5-7 business days again.',
+          macroText: 'Hi Aarav! I see your ₹4,850 refund in Batch #409 was delayed due to a partner bank file lock. I have promoted your payout to instant IMPS (credits within 4 hours) and added a ₹250 credit.'
+        },
+        {
+          id: 'GRV-9038',
+          userId: 'USR-884920',
+          userName: 'Aarav Sharma',
+          orderRef: 'ORD-98712',
+          createdAt: 'Yesterday',
+          rawText: 'OTP is taking 15 minutes to arrive on my Airtel SIM when logging in.',
+          clusterId: 'CL-103',
+          jiraId: 'AUTH-992',
+          symptom: '2FA SMS OTP Latency (>10 mins)',
+          rootCause: 'Airtel DLT Scrubbing Route #2 Degradation',
+          owningTeam: 'Identity & Comms Infra',
+          stage: 3, // Engineering Fix Deployed (waiting Governance verification)
+          isRepeat: false,
+          repeatReason: 'First contact — Matched active DLT alert',
+          churnScore: 42,
+          aiSummary: 'Traffic failed over to backup SMS route & WhatsApp OTP enabled for your profile.',
+          guardrailAlert: 'Route #2 SMS traffic shifted to backup. Confirm WhatsApp/Email 2FA fallback is active.',
+          macroText: 'Airtel experienced temporary SMS delays. We have enabled instant WhatsApp & Email OTP delivery on your profile.'
+        }
+      ],
+
+      // Closed-Loop Governance Items
+      governanceItems: [
+        {
+          id: 'GOV-1',
+          jiraId: 'AUTH-992',
+          clusterId: 'CL-103',
+          clusterTitle: 'OTP Delivery Timeout on Airtel DLT Route',
+          owner: 'Identity & Comms Infra',
+          deployedAt: 'Today, 08:15 IST',
+          fixSummary: 'Failover traffic shifted from Aggregator Route #2 to Route #1 (Twilio/Gupshup direct) with WhatsApp OTP fallback.',
+          baselineRate: 18.4,
+          currentRate: 0.2,
+          threshold: 0.4,
+          verified: false,
+          sparkline: [18.4, 17.9, 16.2, 8.4, 2.1, 0.5, 0.2]
+        },
+        {
+          id: 'GOV-2',
+          jiraId: 'PAY-4821',
+          clusterId: 'CL-101',
+          clusterTitle: 'UPI AutoPay Mandate Failure — HDFC / SBI',
+          owner: 'Payments Core Squad',
+          deployedAt: 'Today, 09:40 IST (Canary 50%)',
+          fixSummary: 'Increased NPCI webhook timeout from 5s to 15s and added idempotent retry queue.',
+          baselineRate: 24.0,
+          currentRate: 1.9,
+          threshold: 0.4,
+          verified: false,
+          sparkline: [24.0, 23.5, 21.0, 14.2, 7.8, 3.4, 1.9]
+        },
+        {
+          id: 'GOV-3',
+          jiraId: 'LOG-771',
+          clusterId: 'CL-104',
+          clusterTitle: 'Webhook Delivery Delay — Mumbai Edge POP',
+          owner: 'Platform SRE',
+          deployedAt: 'Yesterday, 19:10 IST',
+          fixSummary: 'Scaled Kafka consumer partitions from 12 to 32 on ap-south-1.',
+          baselineRate: 11.2,
+          currentRate: 0.1,
+          threshold: 0.4,
+          verified: true,
+          sparkline: [11.2, 9.8, 4.1, 0.8, 0.3, 0.1, 0.1]
+        }
+      ]
+    };
+
+    // =========================================================================
+    // PORTAL SWITCHER (USER WEBSITE ↔ ADMIN WEBSITE)
+    // =========================================================================
+    function switchPortal(portal) {
+      state.activePortal = portal;
+      const userPortal = document.getElementById('portal-user');
+      const adminPortal = document.getElementById('portal-admin');
+      const userBtn = document.getElementById('switchUserPortalBtn');
+      const adminBtn = document.getElementById('switchAdminPortalBtn');
+      const portalTag = document.getElementById('activePortalTag');
+
+      if (portal === 'user') {
+        userPortal.classList.remove('hidden');
+        adminPortal.classList.add('hidden');
+
+        userBtn.classList.add('bg-emerald-600', 'text-white', 'shadow-md', 'shadow-emerald-600/30');
+        userBtn.classList.remove('text-slate-300', 'hover:text-white');
+
+        adminBtn.classList.remove('bg-indigo-600', 'text-white', 'shadow-md', 'shadow-indigo-600/30');
+        adminBtn.classList.add('text-slate-300', 'hover:text-white');
+
+        portalTag.textContent = 'Viewing: Customer Self-Service';
+        portalTag.className = 'hidden sm:inline-block text-[11px] font-mono px-2.5 py-1 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-700/60';
+
+        // Clear unread user badge
+        state.unreadUserEvents = 0;
+        document.getElementById('userSyncBadge').classList.add('hidden');
+
+        renderUserPortal();
+      } else {
+        userPortal.classList.add('hidden');
+        adminPortal.classList.remove('hidden');
+
+        adminBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-md', 'shadow-indigo-600/30');
+        adminBtn.classList.remove('text-slate-300', 'hover:text-white');
+
+        userBtn.classList.remove('bg-emerald-600', 'text-white', 'shadow-md', 'shadow-emerald-600/30');
+        userBtn.classList.add('text-slate-300', 'hover:text-white');
+
+        portalTag.textContent = 'Viewing: Admin RCI Command';
+        portalTag.className = 'hidden sm:inline-block text-[11px] font-mono px-2.5 py-1 rounded-lg bg-indigo-950/80 text-indigo-300 border border-indigo-700/60';
+
+        // Clear unread admin badge
+        state.unreadAdminEvents = 0;
+        document.getElementById('adminSyncBadge').classList.add('hidden');
+
+        renderTrendChart();
+        renderOverviewClusters();
+        renderExplorer();
+        renderAdminIntakeStream();
+        renderGovernance();
+      }
+    }
+
+    function notifyOppositePortal(targetPortal, labelText = 'NEW') {
+      if (targetPortal === 'admin' && state.activePortal !== 'admin') {
+        state.unreadAdminEvents += 1;
+        const badge = document.getElementById('adminSyncBadge');
+        badge.textContent = state.unreadAdminEvents;
+        badge.classList.remove('hidden');
+      } else if (targetPortal === 'user' && state.activePortal !== 'user') {
+        state.unreadUserEvents += 1;
+        const badge = document.getElementById('userSyncBadge');
+        badge.textContent = labelText;
+        badge.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // ADMIN SUB-TAB NAVIGATION & THEME CONTROLS
+    // =========================================================================
+    function switchAdminTab(tabId) {
+      state.activeAdminTab = tabId;
+      const tabs = ['overview', 'explorer', 'intake-stream', 'governance'];
+      const titles = {
+        overview: ['Executive Command & Prevention Overview', 'Real-time semantic clustering, upstream causal mapping & repeat-contact suppression'],
+        explorer: ['Root-Cause Explorer & Causal Telemetry Graph', 'Trace symptom clusters to upstream deployments and dispatch proactive blast fixes'],
+        'intake-stream': ['User Portal Intake Stream & Agent Guardrails', 'Live grievances submitted from the User Website with AI taxonomy & CRM guardrails'],
+        governance: ['Closed-Loop Fix Verification & Governance', 'Verify post-deployment complaint rate drops to auto-resolve User Website tickets']
+      };
+
+      tabs.forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        if (el) el.classList.toggle('hidden', t !== tabId);
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isTarget = btn.getAttribute('data-tab') === tabId;
+        if (isTarget) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'shadow-md', 'shadow-indigo-600/20');
+          btn.classList.remove('text-slate-300', 'hover:bg-slate-800/80');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-md', 'shadow-indigo-600/20');
+          btn.classList.add('text-slate-300', 'hover:bg-slate-800/80');
+        }
+      });
+
+      document.getElementById('pageTitle').textContent = titles[tabId][0];
+      document.getElementById('pageSubtitle').textContent = titles[tabId][1];
+
+      const nav = document.getElementById('sidebarNav');
+      if (window.innerWidth < 1024) nav.classList.add('hidden');
+    }
+
+    function toggleMobileNav() {
+      const nav = document.getElementById('sidebarNav');
+      nav.classList.toggle('hidden');
+      nav.classList.toggle('flex');
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      if (state.activePortal === 'admin') renderTrendChart();
+    }
+
+    function showToast(title, message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = type === 'success'
+        ? 'bg-slate-900 dark:bg-slate-800 border-emerald-500/70 text-white'
+        : 'bg-slate-900 dark:bg-slate-800 border-indigo-500/70 text-white';
+
+      toast.className = `pointer-events-auto max-w-sm w-full border-l-4 ${colors} rounded-xl p-4 shadow-2xl transform transition-all duration-300 translate-y-2 opacity-0`;
+      toast.innerHTML = `
+        <div class="flex items-start gap-3">
+          <div class="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0"></div>
+          <div>
+            <div class="text-xs font-bold">${title}</div>
+            <div class="text-[11px] text-slate-300 mt-0.5 leading-relaxed">${message}</div>
+          </div>
+        </div>
+      `;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4500);
+    }
+
+    // =========================================================================
+    // PORTAL A: USER WEBSITE RENDERING & INTERACTIONS
+    // =========================================================================
+    function renderUserPortal() {
+      // 1. Render Proactive Outage & Auto-Fix Alert Banners (triggered by Admin Blasts or Verified Fixes)
+      const alertsEl = document.getElementById('userProactiveAlertsContainer');
+      const blastedClusters = state.clusters.filter(c => c.blastSent || c.status === 'Resolved');
+
+      alertsEl.innerHTML = blastedClusters.map(c => {
+        const isResolved = c.status === 'Resolved';
+        return `
+          <div class="p-4 sm:p-5 rounded-2xl border ${
+            isResolved
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/80'
+          } flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div class="flex items-start gap-3.5">
+              <div class="p-2 rounded-xl ${isResolved ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'} shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wide ${isResolved ? 'text-emerald-900 dark:text-emerald-200' : 'text-amber-900 dark:text-amber-200'}">
+                    ${isResolved ? '✓ Issue Verified Resolved by Engineering' : '⚡ Proactive Account Protection Alert'}
+                  </span>
+                  <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300">${c.jiraId}</span>
+                </div>
+                <p class="text-xs sm:text-sm ${isResolved ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-900/90 dark:text-amber-200/90'} mt-1 leading-relaxed">
+                  ${c.blastMessage}
+                </p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 2. Render Live Service Health
+      const healthEl = document.getElementById('userServiceHealthList');
+      healthEl.innerHTML = state.clusters.slice(0, 3).map(c => {
+        const isOk = c.status === 'Resolved';
+        const isMitigated = c.status === 'Blast Sent';
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+            <span class="font-medium text-slate-700 dark:text-slate-300 truncate pr-2">${c.category}</span>
+            <span class="shrink-0 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+              isOk
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                : isMitigated
+                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300'
+            }">
+              ${isOk ? '● Operational' : isMitigated ? '⚡ Auto-Fix Active' : '● Investigating'}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      // 3. Render My Grievances & Live Progress Tracker
+      const ticketsEl = document.getElementById('userTicketsList');
+      document.getElementById('userTicketCountBadge').textContent = `${state.userTickets.length} Tickets`;
+
+      const stageLabels = ['Reported', 'Root-Cause Linked', 'Fix Deployed', 'Verified Resolved'];
+
+      ticketsEl.innerHTML = state.userTickets.map(t => {
+        const isResolved = t.stage === 4;
+        return `
+          <div class="p-4 rounded-2xl border ${isResolved ? 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/30 dark:bg-emerald-950/15' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/50'} space-y-3.5 transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-xs font-extrabold text-indigo-600 dark:text-indigo-400">${t.id}</span>
+                <span class="text-[11px] text-slate-400">• ${t.createdAt}</span>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                isResolved
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300'
+                  : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300'
+              }">
+                ${stageLabels[t.stage - 1]}
+              </span>
+            </div>
+
+            <div>
+              <div class="text-xs font-bold text-slate-900 dark:text-white">${t.symptom}</div>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1 italic">"${t.rawText}"</p>
+            </div>
+
+            <!-- 4-Stage Visual Progress Bar -->
+            <div class="space-y-1.5 pt-1">
+              <div class="grid grid-cols-4 gap-1.5">
+                ${[1, 2, 3, 4].map(step => `
+                  <div class="h-1.5 rounded-full ${step <= t.stage ? (isResolved ? 'bg-emerald-500' : 'bg-indigo-600') : 'bg-slate-200 dark:bg-slate-700'}"></div>
+                `).join('')}
+              </div>
+              <div class="flex justify-between text-[10px] font-medium text-slate-400">
+                <span>Reported</span>
+                <span>Root Cause</span>
+                <span>Fix Live</span>
+                <span>Resolved</span>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong class="text-slate-800 dark:text-slate-200">AI Resolution Note:</strong> ${t.aiSummary}
+            </div>
+
+            <!-- User Confirm Resolution or Reopen (Triggers Repeat-Complaint Alert on Admin!) -->
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[10px] font-mono text-slate-400">Ref: ${t.orderRef} • ${t.jiraId}</span>
+              ${isResolved ? `
+                <button onclick="reopenUserTicket('${t.id}')" class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline">
+                  Still facing issue? Reopen
+                </button>
+              ` : `
+                <button onclick="confirmUserTicketResolved('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition">
+                  ✓ Confirm Resolved
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function submitQuickUserIssue(text) {
+      document.getElementById('userProblemInput').value = text;
+      handleUserProblemSubmit();
+    }
+
+    let isListeningVoice = false;
+    function toggleVoiceInput() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('Voice Input', 'Speech recognition not supported in this browser—please type or click a quick issue chip.', 'info');
+        return;
+      }
+      const micBtn = document.getElementById('userVoiceBtn');
+      if (isListeningVoice) return;
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-IN';
+      isListeningVoice = true;
+      micBtn.classList.add('bg-rose-600', 'text-white', 'border-rose-600', 'animate-pulse');
+      showToast('Listening...', 'Speak your grievance clearly now.', 'info');
+
+      recognition.onresult = (event) => {
+        document.getElementById('userProblemInput').value = event.results[0][0].transcript;
+        handleUserProblemSubmit();
+      };
+      recognition.onend = () => {
+        isListeningVoice = false;
+        micBtn.classList.remove('bg-rose-600', 'text-white', 'border-rose-600', 'animate-pulse');
+      };
+      recognition.start();
+    }
+
+    function appendUserChatBubble(role, htmlContent) {
+      const history = document.getElementById('userChatHistory');
+      const wrapper = document.createElement('div');
+      if (role === 'user') {
+        wrapper.className = 'flex items-start justify-end gap-3';
+        wrapper.innerHTML = `
+          <div class="bg-slate-900 dark:bg-indigo-600 text-white rounded-2xl rounded-tr-none p-3.5 text-xs sm:text-sm leading-relaxed shadow-sm max-w-[85%]">
+            ${htmlContent}
+          </div>
+        `;
+      } else {
+        wrapper.className = 'flex items-start gap-3';
+        wrapper.innerHTML = `
+          <div class="w-8 h-8 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 shadow">AI</div>
+          <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl rounded-tl-none p-4 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed shadow-sm max-w-[88%]">
+            ${htmlContent}
+          </div>
+        `;
+      }
+      history.appendChild(wrapper);
+      history.scrollTop = history.scrollHeight;
+    }
+
+    async function callGeminiRciDiagnostics(userMessage, userId) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const activeClustersContext = state.clusters.map(c => ({
+        id: c.id,
+        title: c.title,
+        jiraId: c.jiraId,
+        trigger: c.telemetryTrigger,
+        owner: c.owner
+      }));
+
+      const systemPrompt = `You are NovaPay Care AI & Sentinel RCI Engine.
+Analyze the customer's grievance (English or Hinglish) against our live system telemetry clusters:
+${JSON.stringify(activeClustersContext)}
+
+Check if the user already has open tickets in: ${JSON.stringify(state.userTickets.map(t => t.symptom))}.
+If the user describes a known cluster, map matchedClusterId to that cluster's ID (e.g., CL-101, CL-102, CL-103, CL-104) and set isNewCluster=false.
+If it is a new bug/issue not matching CL-101..CL-104, set matchedClusterId="NEW-CLUSTER" and isNewCluster=true, proposing a concise clusterTitle, jiraId, and probable upstream telemetryTrigger.
+
+Respond ONLY in valid JSON matching the schema.`;
+
+      const payload = {
+        contents: [{
+          parts: [{ text: `Customer ID: ${userId}\nCustomer Grievance: "${userMessage}"` }]
+        }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              empatheticReply: { type: "STRING" },
+              resolutionSteps: { type: "ARRAY", items: { type: "STRING" } },
+              matchedClusterId: { type: "STRING" },
+              isNewCluster: { type: "BOOLEAN" },
+              clusterTitle: { type: "STRING" },
+              category: { type: "STRING" },
+              jiraId: { type: "STRING" },
+              symptom: { type: "STRING" },
+              rootCause: { type: "STRING" },
+              telemetryTrigger: { type: "STRING" },
+              owningTeam: { type: "STRING" },
+              isRepeatContact: { type: "BOOLEAN" },
+              repeatReason: { type: "STRING" },
+              churnRiskScore: { type: "NUMBER" },
+              severityScore: { type: "NUMBER" },
+              guardrailAlert: { type: "STRING" },
+              macroText: { type: "STRING" }
+            },
+            required: [
+              "empatheticReply", "resolutionSteps", "matchedClusterId", "isNewCluster",
+              "clusterTitle", "category", "jiraId", "symptom", "rootCause",
+              "telemetryTrigger", "owningTeam", "isRepeatContact", "repeatReason",
+              "churnRiskScore", "severityScore", "guardrailAlert", "macroText"
+            ]
+          }
+        }
+      };
+
+      let delay = 1000;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawJson) throw new Error('Empty AI payload');
+          return JSON.parse(rawJson);
+        } catch (err) {
+          if (attempt === 2) return buildFallbackDiagnosis(userMessage);
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    function buildFallbackDiagnosis(userMessage) {
+      const lower = userMessage.toLowerCase();
+      const mentionsPrior = lower.includes('again') || lower.includes('days') || lower.includes('din') || lower.includes('pehle') || lower.includes('twice');
+
+      if (lower.includes('upi') || lower.includes('autopay') || lower.includes('debit')) {
+        return {
+          empatheticReply: "I completely understand how frustrating it is to see a double UPI AutoPay debit without your plan renewing. I've linked your transaction to our live NPCI gateway alert (PAY-4821)—your Plus plan is now active and the extra ₹2,499 debit is queued for automatic UPI reversal.",
+          resolutionSteps: [
+            "Matched duplicate debit lock on HDFC/SBI NPCI webhook bridge.",
+            "Activated uninterrupted Plus membership with zero late fees.",
+            "Initiated instant UPI refund reversal (reflects within 2 hours)."
+          ],
+          matchedClusterId: "CL-101",
+          isNewCluster: false,
+          clusterTitle: "UPI AutoPay Mandate Failure — HDFC / SBI",
+          category: "Payments & Billing",
+          jiraId: "PAY-4821",
+          symptom: "UPI AutoPay Double Debit / Non-Renewal",
+          rootCause: "PG v2.4 NPCI Webhook Timeout",
+          telemetryTrigger: "Payment Gateway API v2.4 Deployment — Webhook timeout > 5000ms on HDFC/SBI bridge",
+          owningTeam: "Payments Core Squad (@rahul.v)",
+          isRepeatContact: mentionsPrior,
+          repeatReason: mentionsPrior ? "Repeat debit/contact detected within 14-day window" : "Matched active PG v2.4 alert",
+          churnRiskScore: 86,
+          severityScore: 94,
+          guardrailAlert: "Telemetry confirms PG v2.4 webhook timeout caused duplicate debit. Auto-reversal & grace access applied.",
+          macroText: "Hi Aarav! I confirmed a temporary bank gateway delay caused a duplicate UPI AutoPay debit. Your plan is active and your ₹2,499 refund is already processing."
+        };
+      }
+      if (lower.includes('refund') || lower.includes('409') || lower.includes('paisa') || lower.includes('money')) {
+        return {
+          empatheticReply: "I'm truly sorry you've had to follow up again for your ₹4,850 refund. Our system confirms your payout was held in Refund Settlement Batch #409 due to a partner bank file lock—I've promoted it to instant IMPS and added a ₹250 goodwill credit.",
+          resolutionSteps: [
+            "Detected prior contact within 6 days — Auto-escalated to Tier-2 Priority.",
+            "Promoted Batch #409 refund from NEFT to instant IMPS payout.",
+            "Credited ₹250 goodwill voucher to your NovaPay wallet."
+          ],
+          matchedClusterId: "CL-102",
+          isNewCluster: false,
+          clusterTitle: "Delayed Refund Batch #409 (T+5 SLA Breach)",
+          category: "Refunds & Settlements",
+          jiraId: "FIN-1904",
+          symptom: "Refund Delayed Beyond T+5 SLA",
+          rootCause: "Stalled Batch #409 SFTP Lock",
+          telemetryTrigger: "Cron Job refund_settlement_batch_409 stalled due to SFTP bank file lock",
+          owningTeam: "Settlements & Ledger Ops (@priya.k)",
+          isRepeatContact: true,
+          repeatReason: "Repeat contact within 6 days — Auto-routed to Tier-2",
+          churnRiskScore: 91,
+          severityScore: 89,
+          guardrailAlert: "Repeat caller affected by Batch #409 SFTP lock. Priority IMPS payout triggered.",
+          macroText: "Hi Aarav! Apologies for the repeat follow-up. Your ₹4,850 refund has been promoted to instant IMPS payout plus ₹250 credit."
+        };
+      }
+      if (lower.includes('otp') || lower.includes('airtel') || lower.includes('login')) {
+        return {
+          empatheticReply: "You shouldn't have to wait 15 minutes for a login OTP! Airtel's DLT SMS route is currently delayed, so I've enabled instant WhatsApp & Email OTP delivery on your account right now.",
+          resolutionSteps: [
+            "Detected Airtel DLT Route #2 scrubbing latency spike.",
+            "Enabled instant WhatsApp & Email 2FA fallback on your profile.",
+            "Cleared expired OTP tokens so your next login works immediately."
+          ],
+          matchedClusterId: "CL-103",
+          isNewCluster: false,
+          clusterTitle: "OTP Delivery Timeout on Airtel DLT Route",
+          category: "Auth & Onboarding",
+          jiraId: "AUTH-992",
+          symptom: "2FA SMS OTP Latency (>10m)",
+          rootCause: "Airtel DLT Route #2 Degradation",
+          telemetryTrigger: "SMS Aggregator Route #2 latency spiked to 420s",
+          owningTeam: "Identity & Comms Infra (@arjun.s)",
+          isRepeatContact: mentionsPrior,
+          repeatReason: "Matched active Airtel DLT degradation",
+          churnRiskScore: 48,
+          severityScore: 76,
+          guardrailAlert: "Airtel DLT latency active. WhatsApp/Email OTP fallback enabled.",
+          macroText: "We enabled instant WhatsApp & Email OTP delivery on your profile to bypass Airtel SMS delays."
+        };
+      }
+      return {
+        empatheticReply: "Thank you for reporting this! I checked our active issues and flagged this as a new Android 15 PDF export bug for our Mobile Engineering squad. Meanwhile, I've generated a direct web link so you can download your GST invoice immediately.",
+        resolutionSteps: [
+          "Captured Android 15 WebView crash trace and logged ticket APP-614.",
+          "Created a new Root-Cause Cluster on the Admin RCI Command Center.",
+          "Generated an instant direct GST PDF download link for your account."
+        ],
+        matchedClusterId: "NEW-CLUSTER",
+        isNewCluster: true,
+        clusterTitle: "GST Report PDF Crash on Android 15 WebView",
+        category: "Mobile App & Exports",
+        jiraId: "APP-614",
+        symptom: "App Crash on GST PDF Export",
+        rootCause: "Android 15 WebView Memory Allocation Fault",
+        telemetryTrigger: "Crashlytics spike on PdfExportActivity (Android 15 SDK 35)",
+        owningTeam: "Mobile Core Squad (@vikram.d)",
+        isRepeatContact: mentionsPrior,
+        repeatReason: mentionsPrior ? "Follow-up contact detected" : "First report of emerging micro-cluster",
+        churnRiskScore: 67,
+        severityScore: 81,
+        guardrailAlert: "New emerging mobile export crash. Provide direct web-export PDF workaround.",
+        macroText: "Our mobile squad is patching the Android 15 PDF crash (APP-614). Here is your direct GST invoice download link."
+      };
+    }
+
+    async function handleUserProblemSubmit() {
+      const inputEl = document.getElementById('userProblemInput');
+      const orderRef = document.getElementById('userOrderRefInput').value.trim() || 'ORD-99281';
+      const message = inputEl.value.trim();
+      if (!message) return;
+
+      inputEl.value = '';
+      appendUserChatBubble('user', message.replace(/</g, '&lt;'));
+
+      const resBox = document.getElementById('userAiResolutionBox');
+      resBox.classList.remove('hidden');
+      resBox.innerHTML = `
+        <div class="flex items-center gap-3 text-xs text-emerald-800 dark:text-emerald-300">
+          <div class="w-5 h-5 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"></div>
+          <span class="font-semibold">AI is checking live system telemetry & creating your tracked resolution...</span>
+        </div>
+      `;
+
+      const diag = await callGeminiRciDiagnostics(message, 'USR-884920');
+
+      // 1. Sync with Admin Root-Cause Clusters
+      let linkedClusterId = diag.matchedClusterId;
+      if (diag.isNewCluster) {
+        linkedClusterId = `CL-${101 + state.clusters.length}`;
+        state.clusters.unshift({
+          id: linkedClusterId,
+          title: diag.clusterTitle,
+          category: diag.category || 'Product & App',
+          severity: diag.severityScore || 82,
+          churnRisk: `${diag.churnRiskScore >= 75 ? 'High' : 'Moderate'} (${diag.churnRiskScore}%)`,
+          churnLevel: diag.churnRiskScore >= 75 ? 'high' : 'med',
+          tickets24h: 1,
+          silentAffected: 128,
+          status: 'Active Fix',
+          blastSent: false,
+          owner: diag.owningTeam,
+          jiraId: diag.jiraId || 'APP-614',
+          telemetryTrigger: diag.telemetryTrigger,
+          affectedCohort: `Users reporting "${diag.symptom}"`,
+          blastMessage: diag.empatheticReply,
+          verbatims: [{
+            user: 'USR-884920',
+            channel: 'User Website AI',
+            text: message,
+            symptom: diag.symptom,
+            rootCause: diag.rootCause,
+            sentiment: 'Live Intake',
+            isRepeat: diag.isRepeatContact
+          }]
+        });
+
+        // Also add to Closed-Loop Governance
+        state.governanceItems.unshift({
+          id: `GOV-${state.governanceItems.length + 1}`,
+          jiraId: diag.jiraId || 'APP-614',
+          clusterId: linkedClusterId,
+          clusterTitle: diag.clusterTitle,
+          owner: diag.owningTeam,
+          deployedAt: 'Pending Hotfix',
+          fixSummary: `Auto-created from User Website AI intake: ${diag.rootCause}`,
+          baselineRate: 6.4,
+          currentRate: 1.2,
+          threshold: 0.4,
+          verified: false,
+          sparkline: [6.4, 5.8, 4.1, 2.5, 1.2]
+        });
+      } else {
+        const existingCluster = state.clusters.find(c => c.id === diag.matchedClusterId);
+        if (existingCluster) {
+          existingCluster.tickets24h += 1;
+          existingCluster.verbatims.unshift({
+            user: 'USR-884920',
+            channel: 'User Website AI',
+            text: message,
+            symptom: diag.symptom,
+            rootCause: diag.rootCause,
+            sentiment: 'Live Intake',
+            isRepeat: diag.isRepeatContact
+          });
+        }
+      }
+
+      // 2. Create New Tracked Ticket on User Website & Admin Intake Stream
+      const newTicketId = `GRV-${9042 + state.userTickets.length}`;
+      const newTicket = {
+        id: newTicketId,
+        userId: 'USR-884920',
+        userName: 'Aarav Sharma',
+        orderRef,
+        createdAt: 'Just now',
+        rawText: message,
+        clusterId: linkedClusterId,
+        jiraId: diag.jiraId,
+        symptom: diag.symptom,
+        rootCause: diag.rootCause,
+        owningTeam: diag.owningTeam,
+        stage: 2, // Root-Cause Linked automatically!
+        isRepeat: diag.isRepeatContact,
+        repeatReason: diag.repeatReason,
+        churnScore: diag.churnRiskScore,
+        aiSummary: diag.empatheticReply,
+        guardrailAlert: diag.guardrailAlert,
+        macroText: diag.macroText
+      };
+      state.userTickets.unshift(newTicket);
+      state.selectedAdminTicketId = newTicketId;
+      state.selectedClusterId = linkedClusterId;
+
+      // Update KPIs
+      state.fcrRate = Math.min(99.9, +(state.fcrRate + 0.1).toFixed(1));
+      document.getElementById('kpiFcr').textContent = `${state.fcrRate}%`;
+      document.getElementById('activeClusterBadge').textContent = state.clusters.length;
+      document.getElementById('adminIntakeStreamBadge').textContent = state.userTickets.length;
+
+      // 3. Display AI Reply in Chat & Summary Box
+      appendUserChatBubble('ai', `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">Ticket ${newTicketId} Created</span>
+            ${diag.isRepeatContact ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-300">⚡ Priority Escalated</span>' : ''}
+          </div>
+          <p>${diag.empatheticReply}</p>
+          <ul class="space-y-1 pt-1 text-[11px] text-slate-600 dark:text-slate-300">
+            ${diag.resolutionSteps.map(s => `<li class="flex items-start gap-1.5"><span class="text-emerald-600 font-bold">✓</span><span>${s}</span></li>`).join('')}
+          </ul>
+        </div>
+      `);
+
+      resBox.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span class="font-bold text-emerald-900 dark:text-emerald-200">✓ Tracked as ${newTicketId}</span>
+            <span class="text-emerald-700 dark:text-emerald-300 ml-1">• Auto-linked to Engineering Root Cause <strong>${diag.jiraId}</strong></span>
+          </div>
+          <button onclick="switchPortal('admin')" class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+            View Live on Admin Website →
+          </button>
+        </div>
+      `;
+
+      renderUserPortal();
+      notifyOppositePortal('admin');
+      showToast('Synced to Admin RCI', `Ticket ${newTicketId} auto-clustered under ${linkedClusterId} (${diag.jiraId}).`);
+    }
+
+    function confirmUserTicketResolved(ticketId) {
+      const ticket = state.userTickets.find(t => t.id === ticketId);
+      if (!ticket) return;
+      ticket.stage = 4;
+      state.fcrRate = Math.min(99.9, +(state.fcrRate + 0.2).toFixed(1));
+      document.getElementById('kpiFcr').textContent = `${state.fcrRate}%`;
+      renderUserPortal();
+      showToast('Ticket Confirmed Resolved', `Thank you! ${ticketId} marked Verified Resolved.`);
+    }
+
+    function reopenUserTicket(ticketId) {
+      const ticket = state.userTickets.find(t => t.id === ticketId);
+      if (!ticket) return;
+      ticket.stage = 2;
+      ticket.isRepeat = true;
+      ticket.repeatReason = 'Customer reopened resolved ticket — Repeat-Complaint Alert triggered';
+      state.rcrRate = +(state.rcrRate + 0.2).toFixed(1);
+      document.getElementById('kpiRcr').textContent = `${state.rcrRate}%`;
+      renderUserPortal();
+      notifyOppositePortal('admin');
+      showToast('Ticket Reopened (Repeat Flagged)', `${ticketId} escalated to Tier-2 on Admin Command Center.`, 'info');
+    }
+
+    // =========================================================================
+    // PORTAL B: ADMIN WEBSITE RENDERING & INTERACTIONS
+    // =========================================================================
+    function renderTrendChart() {
+      const svg = document.getElementById('trendChartSvg');
+      if (!svg) return;
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? '#1e293b' : '#e2e8f0';
+      const labelColor = isDark ? '#94a3b8' : '#64748b';
+
+      const data = [
+        { day: 'D1', inbound: 420, deflected: 95, event: null },
+        { day: 'D2', inbound: 410, deflected: 110, event: null },
+        { day: 'D3', inbound: 445, deflected: 120, event: null },
+        { day: 'D4', inbound: 390, deflected: 105, event: null },
+        { day: 'D5', inbound: 380, deflected: 115, event: null },
+        { day: 'D6', inbound: 430, deflected: 130, event: null },
+        { day: 'D7', inbound: 460, deflected: 145, event: null },
+        { day: 'D8', inbound: 495, deflected: 160, event: null },
+        { day: 'D9', inbound: 510, deflected: 175, event: null },
+        { day: 'D10', inbound: 540, deflected: 190, event: null },
+        { day: 'D11', inbound: 620, deflected: 260, event: null },
+        { day: 'D12', inbound: 580, deflected: 540, event: 'Blast #1: Payment Webhook Outage Intercepted (540 deflected)' },
+        { day: 'D13', inbound: 470, deflected: 390, event: null },
+        { day: 'D14', inbound: 430, deflected: 240, event: null },
+        { day: 'D15', inbound: 405, deflected: 185, event: null },
+        { day: 'D16', inbound: 395, deflected: 175, event: null },
+        { day: 'D17', inbound: 415, deflected: 190, event: null },
+        { day: 'D18', inbound: 425, deflected: 205, event: null },
+        { day: 'D19', inbound: 400, deflected: 195, event: null },
+        { day: 'D20', inbound: 385, deflected: 210, event: null },
+        { day: 'D21', inbound: 410, deflected: 225, event: null },
+        { day: 'D22', inbound: 450, deflected: 250, event: null },
+        { day: 'D23', inbound: 530, deflected: 340, event: null },
+        { day: 'D24', inbound: 490, deflected: 680, event: 'Blast #2: Airtel OTP & Batch #409 Blast Sent (680 deflected)' },
+        { day: 'D25', inbound: 410, deflected: 440, event: null },
+        { day: 'D26', inbound: 375, deflected: 310, event: null },
+        { day: 'D27', inbound: 360, deflected: 270, event: null },
+        { day: 'D28', inbound: 350, deflected: 265, event: null },
+        { day: 'D29', inbound: 340, deflected: 280, event: null },
+        { day: 'D30', inbound: 325, deflected: 295, event: null }
+      ];
+
+      const W = 900, H = 240;
+      const padL = 44, padR = 20, padT = 20, padB = 32;
+      const chartW = W - padL - padR;
+      const chartH = H - padT - padB;
+      const maxVal = 750;
+
+      let html = `<defs>
+        <linearGradient id="inboundGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#6366f1" stop-opacity="0.32"/>
+          <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0"/>
+        </linearGradient>
+        <linearGradient id="deflectGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>`;
+
+      [0, 250, 500, 750].forEach(val => {
+        const y = padT + chartH - (val / maxVal) * chartH;
+        html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridColor}" stroke-dasharray="4 4" stroke-width="1"/>`;
+        html += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="${labelColor}" font-size="10" font-family="JetBrains Mono">${val}</text>`;
+      });
+
+      const getX = idx => padL + (idx / (data.length - 1)) * chartW;
+      const getY = val => padT + chartH - (val / maxVal) * chartH;
+
+      let inboundPts = data.map((d, i) => `${getX(i)},${getY(d.inbound)}`);
+      let deflectPts = data.map((d, i) => `${getX(i)},${getY(d.deflected)}`);
+
+      html += `<polygon points="${padL},${padT + chartH} ${inboundPts.join(' ')} ${W - padR},${padT + chartH}" fill="url(#inboundGrad)"/>`;
+      html += `<polygon points="${padL},${padT + chartH} ${deflectPts.join(' ')} ${W - padR},${padT + chartH}" fill="url(#deflectGrad)"/>`;
+      html += `<polyline fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${inboundPts.join(' ')}"/>`;
+      html += `<polyline fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${deflectPts.join(' ')}"/>`;
+
+      data.forEach((d, i) => {
+        const x = getX(i);
+        const yIn = getY(d.inbound);
+        const yDef = getY(d.deflected);
+
+        if (i % 3 === 0 || i === data.length - 1) {
+          html += `<text x="${x}" y="${H - 8}" text-anchor="middle" fill="${labelColor}" font-size="10" font-family="JetBrains Mono">${d.day}</text>`;
+        }
+
+        if (d.event) {
+          html += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + chartH}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+          html += `<circle cx="${x}" cy="${yDef}" r="6" fill="#f59e0b" stroke="#fff" stroke-width="2"/>`;
+        }
+
+        html += `<circle cx="${x}" cy="${yIn}" r="3" fill="#6366f1"/>`;
+        html += `<circle cx="${x}" cy="${yDef}" r="3" fill="#10b981"/>`;
+
+        const colW = chartW / data.length;
+        html += `<rect x="${x - colW / 2}" y="${padT}" width="${colW}" height="${chartH}" fill="transparent" class="cursor-pointer"
+          onmouseenter="showChartTooltip(evt, '${d.day}', ${d.inbound}, ${d.deflected}, '${d.event || ''}')"
+          onmouseleave="hideChartTooltip()"/>`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function showChartTooltip(evt, day, inbound, deflected, eventText) {
+      const tip = document.getElementById('trendTooltip');
+      const rect = document.getElementById('trendChartSvg').getBoundingClientRect();
+      const xPos = Math.min(Math.max(evt.clientX - rect.left + 12, 10), rect.width - 220);
+      const yPos = Math.max(evt.clientY - rect.top - 70, 10);
+
+      tip.style.left = `${xPos}px`;
+      tip.style.top = `${yPos}px`;
+      tip.innerHTML = `
+        <div class="font-mono font-bold text-indigo-300 mb-1">Day ${day} Telemetry</div>
+        <div class="flex justify-between gap-4"><span>Inbound Tickets:</span><strong class="font-mono">${inbound}</strong></div>
+        <div class="flex justify-between gap-4 text-emerald-400"><span>Proactively Deflected:</span><strong class="font-mono">${deflected}</strong></div>
+        ${eventText ? `<div class="mt-1.5 pt-1.5 border-t border-slate-700 text-[11px] text-amber-300 font-medium">⚡ ${eventText}</div>` : ''}
+      `;
+      tip.classList.remove('hidden');
+    }
+
+    function hideChartTooltip() {
+      document.getElementById('trendTooltip').classList.add('hidden');
+    }
+
+    function renderOverviewClusters() {
+      const filter = document.getElementById('clusterStatusFilter').value;
+      const tbody = document.getElementById('overviewClustersTable');
+      const filtered = state.clusters.filter(c => filter === 'ALL' || c.status === filter);
+
+      tbody.innerHTML = filtered.map(c => {
+        const statusBadge = (c.status === 'Blast Sent' || c.status === 'Resolved')
+          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+          : c.status === 'Active Fix'
+            ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+            : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+
+        const sevColor = c.severity >= 85 ? 'bg-rose-500' : c.severity >= 70 ? 'bg-amber-500' : 'bg-indigo-500';
+
+        return `
+          <tr class="hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition">
+            <td class="py-4 px-6">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${c.id}</span>
+                <span class="font-semibold text-slate-900 dark:text-white">${c.title}</span>
+              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">${c.telemetryTrigger}</div>
+            </td>
+            <td class="py-4 px-4">
+              <div class="flex items-center gap-2">
+                <div class="w-14 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                  <div class="${sevColor} h-1.5 rounded-full" style="width: ${c.severity}%"></div>
+                </div>
+                <span class="font-mono text-xs font-bold">${c.severity}</span>
+              </div>
+            </td>
+            <td class="py-4 px-4">
+              <span class="text-xs font-medium ${c.churnLevel === 'high' ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-600 dark:text-slate-300'}">${c.churnRisk}</span>
+            </td>
+            <td class="py-4 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">${c.tickets24h}</td>
+            <td class="py-4 px-4">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge}">${c.status}</span>
+            </td>
+            <td class="py-4 px-6 text-right">
+              <button onclick="inspectCluster('${c.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 transition">
+                Trace Causal Graph →
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function inspectCluster(clusterId) {
+      state.selectedClusterId = clusterId;
+      switchAdminTab('explorer');
+      renderExplorer();
+    }
+
+    // =========================================================================
+    // ADMIN MODULE 2: ROOT-CAUSE EXPLORER & CAUSAL TELEMETRY GRAPH
+    // =========================================================================
+    function renderExplorer() {
+      const listEl = document.getElementById('explorerClusterList');
+      listEl.innerHTML = state.clusters.map(c => {
+        const selected = c.id === state.selectedClusterId;
+        return `
+          <button onclick="selectExplorerCluster('${c.id}')" class="w-full text-left p-4 rounded-2xl border transition-all ${
+            selected
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600'
+          }">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-mono font-semibold ${selected ? 'text-indigo-200' : 'text-slate-500 dark:text-slate-400'}">${c.id} • ${c.category}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                selected ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }">${c.status}</span>
+            </div>
+            <div class="font-bold text-sm leading-snug">${c.title}</div>
+            <div class="flex items-center justify-between mt-3 pt-2.5 border-t ${selected ? 'border-indigo-500/50 text-indigo-100' : 'border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400'} text-xs font-mono">
+              <span>${c.tickets24h} complaints</span>
+              <span>${c.silentAffected} silent users</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const cluster = state.clusters.find(c => c.id === state.selectedClusterId) || state.clusters[0];
+      const detailEl = document.getElementById('explorerDetailPanel');
+
+      detailEl.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">${cluster.id}</span>
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Linked Issue: <strong class="font-mono text-slate-800 dark:text-slate-200">${cluster.jiraId}</strong></span>
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 dark:text-white mt-1.5">${cluster.title}</h3>
+          </div>
+
+          <button onclick="openBlastModal('${cluster.id}')" class="px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg transition shrink-0 ${
+            cluster.blastSent
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
+              : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/25'
+          }">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            ${cluster.blastSent ? 'Blast Dispatched to User Website' : `Trigger Proactive Blast (${cluster.silentAffected} Users)`}
+          </button>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Upstream Causal Telemetry Graph</div>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+              <div class="text-[10px] font-mono uppercase font-bold text-indigo-600 dark:text-indigo-400">1. Symptom Cluster</div>
+              <div class="text-xs font-bold text-slate-900 dark:text-white mt-1">${cluster.title}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-mono">${cluster.tickets24h} inbound tickets</div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/60">
+              <div class="text-[10px] font-mono uppercase font-bold text-rose-600 dark:text-rose-400">2. Upstream Trigger</div>
+              <div class="text-xs font-semibold text-slate-900 dark:text-slate-100 mt-1 leading-relaxed">${cluster.telemetryTrigger}</div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60">
+              <div class="text-[10px] font-mono uppercase font-bold text-amber-700 dark:text-amber-400">3. Affected Cohort</div>
+              <div class="text-xs font-semibold text-slate-900 dark:text-slate-100 mt-1 leading-relaxed">${cluster.affectedCohort}</div>
+              <div class="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-300 mt-1.5">${cluster.silentAffected} silent users in logs</div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60">
+              <div class="text-[10px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400">4. Owning Team</div>
+              <div class="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1">${cluster.owner}</div>
+              <div class="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-1.5">SLA Target: &lt; 2h Fix</div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Live User Website Verbatims & AI Entity Extraction</div>
+          <div class="space-y-3">
+            ${(cluster.verbatims.length ? cluster.verbatims : [{
+              user: 'USR-55109',
+              channel: 'Auto-Telemetry',
+              text: 'Duplicate GST invoice generated during seat upgrade.',
+              symptom: 'Duplicate Invoice PDF',
+              rootCause: cluster.telemetryTrigger,
+              sentiment: 'Neutral (-0.30)',
+              isRepeat: false
+            }]).map(v => `
+              <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-slate-700 dark:text-slate-200">${v.user}</span>
+                    <span class="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px]">${v.channel}</span>
+                  </div>
+                  ${v.isRepeat
+                    ? '<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300 font-semibold text-[11px]">⚠️ Repeat Contact Flagged</span>'
+                    : '<span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 text-[11px]">First Contact</span>'
+                  }
+                </div>
+                <p class="text-sm italic text-slate-800 dark:text-slate-200">"${v.text}"</p>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">Symptom: <strong>${v.symptom}</strong></span>
+                  <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/60">Root Cause: <strong>${v.rootCause}</strong></span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function selectExplorerCluster(id) {
+      state.selectedClusterId = id;
+      renderExplorer();
+    }
+
+    // =========================================================================
+    // PROACTIVE BLAST MODAL & LIVE PUSH TO USER WEBSITE
+    // =========================================================================
+    let modalTargetClusterId = null;
+
+    function openBlastModal(clusterId) {
+      modalTargetClusterId = clusterId;
+      const cluster = state.clusters.find(c => c.id === clusterId);
+      if (!cluster) return;
+
+      document.getElementById('modalSilentCount').textContent = cluster.silentAffected.toLocaleString();
+      document.getElementById('modalClusterDesc').textContent = `Matched via "${cluster.telemetryTrigger}" before opening a support ticket.`;
+      document.getElementById('modalMessageText').value = cluster.blastMessage;
+      document.getElementById('modalCostSaved').textContent = `₹${(cluster.silentAffected * 370).toLocaleString()}`;
+
+      const modal = document.getElementById('blastModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBlastModal() {
+      const modal = document.getElementById('blastModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function executeBlastRemediation() {
+      const cluster = state.clusters.find(c => c.id === modalTargetClusterId);
+      if (!cluster) return;
+
+      const customMsg = document.getElementById('modalMessageText').value.trim();
+      if (customMsg) cluster.blastMessage = customMsg;
+
+      const deflectedGain = Math.round(cluster.silentAffected * 0.74);
+      if (!cluster.blastSent) {
+        state.deflectionsCount += deflectedGain;
+        state.rcrRate = Math.max(5.1, +(state.rcrRate - 0.6).toFixed(1));
+        document.getElementById('kpiDeflections').textContent = state.deflectionsCount.toLocaleString();
+        document.getElementById('kpiRcr').textContent = `${state.rcrRate}%`;
+      }
+
+      cluster.blastSent = true;
+      cluster.status = 'Blast Sent';
+
+      // Advance any linked User Website ticket to stage 3 (Fix Deployed)
+      state.userTickets.forEach(t => {
+        if (t.clusterId === cluster.id && t.stage < 3) {
+          t.stage = 3;
+          t.aiSummary = cluster.blastMessage;
+        }
+      });
+
+      closeBlastModal();
+      renderOverviewClusters();
+      renderExplorer();
+      notifyOppositePortal('user', 'ALERT');
+
+      showToast(
+        'Proactive Blast Sent to User Website',
+        `Pushed live alert & auto-fix to ${cluster.silentAffected} users for ${cluster.id}. Switch to User Website to see the live banner!`
+      );
+    }
+
+    // =========================================================================
+    // ADMIN MODULE 3: USER PORTAL LIVE INTAKE STREAM & AGENT GUARDRAILS
+    // =========================================================================
+    function renderAdminIntakeStream() {
+      const feedEl = document.getElementById('adminLiveTicketFeed');
+      document.getElementById('adminIntakeStreamBadge').textContent = state.userTickets.length;
+
+      feedEl.innerHTML = state.userTickets.map(t => {
+        const selected = t.id === state.selectedAdminTicketId;
+        return `
+          <button onclick="selectAdminTicket('${t.id}')" class="w-full text-left p-4 rounded-xl border transition ${
+            selected
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+              : 'bg-slate-50/70 dark:bg-slate-850/60 border-slate-200 dark:border-slate-800 hover:border-indigo-400'
+          }">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-mono font-bold ${selected ? 'text-indigo-200' : 'text-indigo-600 dark:text-indigo-400'}">${t.id} • ${t.userName}</span>
+              <span class="text-[10px] ${selected ? 'text-indigo-100' : 'text-slate-400'}">${t.createdAt}</span>
+            </div>
+            <div class="text-xs font-bold truncate">${t.symptom}</div>
+            <p class="text-[11px] ${selected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'} truncate mt-0.5">"${t.rawText}"</p>
+            <div class="flex items-center gap-2 mt-2">
+              <span class="font-mono text-[10px] px-1.5 py-0.5 rounded ${selected ? 'bg-white/20 text-white' : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}">${t.clusterId}</span>
+              ${t.isRepeat ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${selected ? 'bg-rose-500 text-white' : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-300'}">Repeat Contact</span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const ticket = state.userTickets.find(t => t.id === state.selectedAdminTicketId) || state.userTickets[0];
+      const detailEl = document.getElementById('adminTicketDetailPanel');
+      if (!ticket) return;
+
+      detailEl.innerHTML = `
+        ${ticket.isRepeat ? `
+          <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-500/70 flex items-start gap-3.5 shadow-sm">
+            <div class="p-2 rounded-xl bg-rose-600 text-white shrink-0 mt-0.5">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            </div>
+            <div class="flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-sm font-extrabold text-rose-900 dark:text-rose-200">⚠️ Repeat-Contact Shield Triggered</span>
+                <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-bold">TIER-2 PRIORITY</span>
+              </div>
+              <p class="text-xs text-rose-800 dark:text-rose-300 mt-1">${ticket.repeatReason} for <strong>${ticket.userName} (${ticket.userId})</strong>.</p>
+            </div>
+          </div>
+        ` : `
+          <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-900 dark:text-emerald-200">✓ First Contact Verified (${ticket.userId}) — AI Self-Serve Resolution Active</span>
+            <span class="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">${ticket.id}</span>
+          </div>
+        `}
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Zero-Click Gemini AI Taxonomy</h3>
+            <span class="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">Order: ${ticket.orderRef}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Detected Symptom</div>
+              <div class="font-bold text-slate-900 dark:text-white mt-0.5">${ticket.symptom}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Linked Root-Cause Cluster</div>
+              <div class="font-bold text-indigo-600 dark:text-indigo-400 mt-0.5 font-mono">${ticket.clusterId} • ${ticket.rootCause}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Owning Department</div>
+              <div class="font-bold text-slate-900 dark:text-white mt-0.5">${ticket.owningTeam}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
+              <div class="text-[10px] uppercase font-semibold text-slate-400">Churn Propensity Score</div>
+              <div class="font-mono font-bold mt-0.5 ${ticket.churnScore >= 75 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}">
+                ${ticket.churnScore}/100 ${ticket.churnScore >= 75 ? '(Retention Credit Unlocked)' : '(Standard)'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-gradient-to-br from-indigo-600/10 via-white to-emerald-500/5 dark:from-indigo-950/60 dark:via-slate-900 dark:to-emerald-950/20 rounded-2xl border-2 border-indigo-500/50 p-5 shadow-md space-y-4">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider">Agent CRM Guardrail</span>
+            <span class="text-xs font-bold text-slate-900 dark:text-white">Known Issue Guardrail (${ticket.jiraId})</span>
+          </div>
+
+          <p class="text-xs text-slate-700 dark:text-slate-300 bg-white/80 dark:bg-slate-800/80 p-3 rounded-xl border border-indigo-200/60 dark:border-indigo-800/50">
+            <strong>Instruction:</strong> ${ticket.guardrailAlert}
+          </p>
+
+          <div>
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Verified One-Click Resolution Macro:</div>
+            <div id="agentMacroBox" class="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs leading-relaxed border border-slate-700">
+              "${ticket.macroText}"
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+            <button onclick="copyAgentMacro()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Copy Macro
+            </button>
+            <button onclick="resolveAdminTicket('${ticket.id}')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition">
+              ✓ Push Resolution to User Website
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectAdminTicket(id) {
+      state.selectedAdminTicketId = id;
+      renderAdminIntakeStream();
+    }
+
+    function copyAgentMacro() {
+      const text = document.getElementById('agentMacroBox').textContent.trim();
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast('Copied to Clipboard', 'Verified agent resolution macro copied.');
+    }
+
+    function resolveAdminTicket(ticketId) {
+      const ticket = state.userTickets.find(t => t.id === ticketId);
+      if (!ticket) return;
+      ticket.stage = 4;
+      ticket.aiSummary = ticket.macroText;
+      state.fcrRate = Math.min(99.9, +(state.fcrRate + 0.1).toFixed(1));
+      document.getElementById('kpiFcr').textContent = `${state.fcrRate}%`;
+      renderAdminIntakeStream();
+      notifyOppositePortal('user', 'FIXED');
+      showToast('Resolution Synced to User Website', `Ticket ${ticketId} marked Verified Resolved on Aarav Sharma's Helpdesk.`);
+    }
+
+    // =========================================================================
+    // ADMIN MODULE 4: CLOSED-LOOP FIX VERIFICATION & GOVERNANCE
+    // =========================================================================
+    function renderGovernance() {
+      const container = document.getElementById('governanceCardsContainer');
+      const unverifiedCount = state.governanceItems.filter(g => !g.verified).length;
+      document.getElementById('pendingVerifyBadge').textContent = unverifiedCount;
+
+      container.innerHTML = state.governanceItems.map(g => {
+        const eligible = g.currentRate <= g.threshold;
+        const maxSpark = Math.max(...g.sparkline);
+
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border ${g.verified ? 'border-emerald-300 dark:border-emerald-800/70' : 'border-slate-200 dark:border-slate-800'} p-6 shadow-sm flex flex-col justify-between space-y-5">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${g.jiraId} • ${g.owner}</span>
+                ${g.verified
+                  ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">✓ Closed-Loop Verified</span>'
+                  : eligible
+                    ? '<span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300">Ready for Verification</span>'
+                    : '<span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">Stabilizing (Above Baseline)</span>'
+                }
+              </div>
+
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">${g.clusterTitle}</h3>
+              <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${g.fixSummary}</p>
+              <div class="text-[11px] font-mono text-slate-400">Deployed: ${g.deployedAt}</div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-500 dark:text-slate-400">Complaint Rate (Tickets / Hr)</span>
+                <div class="font-mono">
+                  <span class="line-through text-slate-400 mr-2">${g.baselineRate}/hr</span>
+                  <span class="font-bold ${eligible ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}">${g.currentRate}/hr</span>
+                  <span class="text-[10px] text-slate-400 ml-1">(Target &lt; ${g.threshold})</span>
+                </div>
+              </div>
+
+              <div class="flex items-end gap-1.5 h-12 pt-2">
+                ${g.sparkline.map((val, idx) => {
+                  const pct = Math.max(8, Math.round((val / maxSpark) * 100));
+                  const barColor = val <= g.threshold ? 'bg-emerald-500' : idx > 3 ? 'bg-amber-500' : 'bg-rose-500';
+                  return `<div class="flex-1 ${barColor} rounded-t transition-all" style="height: ${pct}%" title="${val} tickets/hr"></div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              <span class="text-[11px] text-slate-500 dark:text-slate-400">
+                ${eligible ? 'Threshold satisfied for 6h window' : 'Awaiting 100% canary rollout'}
+              </span>
+              ${g.verified ? `
+                <button disabled class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 cursor-default">
+                  Systemic Issue Resolved
+                </button>
+              ` : `
+                <button onclick="verifyGovernanceFix('${g.id}')" class="px-4 py-2 rounded-xl text-xs font-semibold transition ${
+                  eligible
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20'
+                    : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-amber-500 hover:text-white'
+                }">
+                  ${eligible ? 'Verify & Auto-Resolve User Tickets' : 'Simulate Canary Completion'}
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function verifyGovernanceFix(govId) {
+      const item = state.governanceItems.find(g => g.id === govId);
+      if (!item) return;
+
+      if (item.currentRate > item.threshold) {
+        item.currentRate = 0.2;
+        item.sparkline.push(0.2);
+        item.deployedAt = 'Just now (100% Rollout)';
+        renderGovernance();
+        showToast('Canary 100% Complete', `Post-deployment complaint rate for ${item.jiraId} dropped to 0.2/hr. Ready for final closure!`);
+        return;
+      }
+
+      item.verified = true;
+
+      // Sync with Cluster & User Website tickets
+      const cluster = state.clusters.find(c => c.id === item.clusterId);
+      if (cluster) {
+        cluster.status = 'Resolved';
+        cluster.blastMessage = `Verified Resolved (${item.jiraId}): ${item.fixSummary}`;
+      }
+      state.userTickets.forEach(t => {
+        if (t.clusterId === item.clusterId) {
+          t.stage = 4;
+          t.aiSummary = `Verified Resolved by Engineering (${item.jiraId}): ${item.fixSummary}`;
+        }
+      });
+
+      renderGovernance();
+      renderOverviewClusters();
+      notifyOppositePortal('user', 'RESOLVED');
+      showToast('Closed-Loop Verified & Synced', `${item.jiraId} marked Resolved. Linked tickets on User Website auto-updated to Verified Resolved!`);
+    }
+
+    // =========================================================================
+    // INITIALIZE BOTH PORTALS ON LOAD
+    // =========================================================================
+    window.onload = function () {
+      renderUserPortal();
+      renderTrendChart();
+      renderOverviewClusters();
+      renderExplorer();
+      renderAdminIntakeStream();
+      renderGovernance();
+    };
+  </script>
+</body>
+</html>
